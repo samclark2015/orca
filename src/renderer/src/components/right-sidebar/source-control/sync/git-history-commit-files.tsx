@@ -8,7 +8,9 @@ import {
 } from '../listing/split-open'
 import { getFileTypeIcon } from '@/lib/file-type-icons'
 import { basename, dirname } from '@/lib/path'
+import { cn } from '@/lib/utils'
 import { translate } from '@/i18n/i18n'
+import { useAppStore } from '@/store'
 import { formatGitHistoryTimestamp } from './git-history-format'
 import type { GitBranchChangeEntry } from '../../../../../../shared/git-diff-compare-types'
 import type { GitFileStatus } from '../../../../../../shared/git-status-types'
@@ -22,9 +24,11 @@ export type GitHistoryCommitFilesState =
 
 function CommitFileRow({
   entry,
+  isOpenFile = false,
   onOpen
 }: {
   entry: GitBranchChangeEntry
+  isOpenFile?: boolean
   onOpen: (entry: GitBranchChangeEntry, event: SourceControlRowOpenEvent) => void
 }): React.JSX.Element {
   const status = entry.status as GitFileStatus
@@ -36,9 +40,15 @@ function CommitFileRow({
   return (
     <button
       type="button"
-      className="group flex w-full min-w-0 cursor-pointer items-center gap-1 py-1 pl-9 pr-3 text-left text-xs transition-colors hover:bg-accent/40"
+      className={cn(
+        'group flex w-full min-w-0 cursor-pointer items-center gap-1 py-1 pl-9 pr-3 text-left text-xs transition-colors',
+        isOpenFile ? 'bg-accent hover:bg-accent' : 'hover:bg-accent/40'
+      )}
       title={entry.path}
       data-testid="git-history-commit-file"
+      data-current={isOpenFile ? 'true' : undefined}
+      data-source-control-path={entry.path}
+      data-source-control-area="commit"
       onClick={(event) => onOpen(entry, toSourceControlRowOpenEvent(event))}
       onDoubleClick={(event) => onOpen(entry, toPermanentSourceControlRowOpenEvent(event))}
     >
@@ -59,13 +69,40 @@ function CommitFileRow({
 
 function CommitFilesBody({
   state,
+  worktreeId,
+  commitOid,
   onOpenFile,
   onOpenAll
 }: {
   state: GitHistoryCommitFilesState
+  worktreeId?: string | null
+  commitOid?: string | null
   onOpenFile: (entry: GitBranchChangeEntry, event: SourceControlRowOpenEvent) => void
   onOpenAll?: () => void
 }): React.JSX.Element {
+  // Derive the currently open file path for this commit, so the matching row can be highlighted.
+  const activeOpenPath = useAppStore((s) => {
+    if (!worktreeId || !commitOid) {
+      return null
+    }
+    if (s.activeTabTypeByWorktree?.[worktreeId] !== 'editor') {
+      return null
+    }
+    const activeFileId = s.activeFileIdByWorktree?.[worktreeId]
+    if (!activeFileId) {
+      return null
+    }
+    const activeFile = s.openFiles?.find(
+      (f) => f.id === activeFileId && f.worktreeId === worktreeId
+    )
+    if (!activeFile || activeFile.diffSource !== 'commit') {
+      return null
+    }
+    if (activeFile.commitCompare?.commitOid !== commitOid) {
+      return null
+    }
+    return activeFile.relativePath ?? null
+  })
   if (state.status === 'loading') {
     return (
       <div className="flex items-center gap-2 py-1 pl-9 pr-3 text-[11px] text-muted-foreground">
@@ -102,7 +139,12 @@ function CommitFilesBody({
   return (
     <>
       {state.entries.map((entry) => (
-        <CommitFileRow key={entry.path} entry={entry} onOpen={onOpenFile} />
+        <CommitFileRow
+          key={entry.path}
+          entry={entry}
+          isOpenFile={activeOpenPath === entry.path}
+          onOpen={onOpenFile}
+        />
       ))}
       {onOpenAll && (
         <button
@@ -125,12 +167,16 @@ function CommitFilesBody({
 
 export function GitHistoryCommitFiles({
   state,
+  worktreeId,
+  commitOid,
   author,
   timestamp,
   onOpenFile,
   onOpenAll
 }: {
   state: GitHistoryCommitFilesState
+  worktreeId?: string | null
+  commitOid?: string | null
   author?: string
   timestamp?: number
   onOpenFile: (entry: GitBranchChangeEntry, event: SourceControlRowOpenEvent) => void
@@ -141,7 +187,13 @@ export function GitHistoryCommitFiles({
   return (
     <div className="border-l border-border/60 bg-muted/20">
       {meta && <div className="py-1 pl-9 pr-3 text-[11px] text-muted-foreground">{meta}</div>}
-      <CommitFilesBody state={state} onOpenFile={onOpenFile} onOpenAll={onOpenAll} />
+      <CommitFilesBody
+        state={state}
+        worktreeId={worktreeId}
+        commitOid={commitOid}
+        onOpenFile={onOpenFile}
+        onOpenAll={onOpenAll}
+      />
     </div>
   )
 }

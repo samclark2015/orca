@@ -42,6 +42,7 @@ function clampGitHistoryPanelHeight(height: number): number {
 
 export function GitHistoryPanel({
   state,
+  worktreeId,
   collapsed,
   onToggle,
   onRefresh,
@@ -51,6 +52,7 @@ export function GitHistoryPanel({
   onCommitAction
 }: {
   state: GitHistoryPanelState
+  worktreeId?: string | null
   collapsed: boolean
   onToggle: () => void
   onRefresh: () => void
@@ -381,6 +383,8 @@ export function GitHistoryPanel({
                 {isExpanded && (
                   <GitHistoryCommitFiles
                     state={filesByCommit[item.id] ?? { status: 'loading' }}
+                    worktreeId={worktreeId}
+                    commitOid={item.id}
                     author={item.author}
                     timestamp={item.timestamp}
                     onOpenFile={(entry, event) => onOpenCommitFile?.(item, entry, event)}
